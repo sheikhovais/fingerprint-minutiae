@@ -14,7 +14,6 @@ def fuzzy_enhance(img):
     dark = np.clip((0.5 - g) / 0.5, 0, 1)
     bright = np.clip((g - 0.5) / 0.5, 0, 1)
     gray = 1 - dark - bright
-    # Sugeno-style defuzzification of the three rule outputs
     return dark * g ** 2 + gray * g + bright * (1 - (1 - g) ** 2)
 
 
@@ -23,8 +22,15 @@ def binarise(img):
     return img < filters.threshold_local(img, block_size=25)
 
 
-def thin(binary):
-    clean = morphology.remove_small_objects(binary, max_size=29)
+def thin(binary, min_object_size=29):
+    """Remove small foreground components, then skeletonise the ridge mask.
+
+    scikit-image names this parameter min_size; max_size is not a valid
+    keyword and raises TypeError.
+    """
+    clean = morphology.remove_small_objects(
+        np.asarray(binary, dtype=bool), min_size=min_object_size
+    )
     return morphology.skeletonize(clean)
 
 
@@ -40,7 +46,6 @@ def extract(skel, border=12, min_dist=8):
         for y, x in zip(*np.nonzero(skel & (cn == value))):
             if border <= y < h - border and border <= x < w - border:
                 found.append((int(x), int(y), kind))
-    # drop clusters of points, which are usually false minutiae
     return [p for p in found
             if all(p is q or np.hypot(p[0] - q[0], p[1] - q[1]) >= min_dist
                    for q in found)]
@@ -77,7 +82,7 @@ def synthetic_print(seed=0, size=256):
     y, x = np.mgrid[:size, :size]
     cx, cy = rng.uniform(0.35, 0.65, 2) * size
     phase = 2 * np.pi * np.hypot(x - cx, (y - cy) * 1.3) / 10
-    for _ in range(12):  # phase spirals create endings and forks
+    for _ in range(12):
         px, py = rng.uniform(30, size - 30, 2)
         phase += rng.choice([-1, 1]) * np.arctan2(y - py, x - px)
     img = 0.5 + 0.35 * np.cos(phase) + rng.normal(0, 0.03, x.shape)
